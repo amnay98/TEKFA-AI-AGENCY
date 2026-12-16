@@ -8,7 +8,7 @@ async function requestJson(url,options={},ms=15000){
   const body=await response.text();
   if(!response.ok)throw new Error("Service public indisponible (HTTP "+response.status+").");
   try{return JSON.parse(body);}catch(parseError){
-   const remark=(body.match(/<remark[^>]*>([\\s\\S]*?)<\\/remark>/i)||[])[1];
+   const remark=(body.match(/<remark[^>]*>([\s\S]*?)<\/remark>/i)||[])[1];
    const detail=remark?remark.replace(/<[^>]*>/g," ").trim():"Réponse non JSON reçue ("+body.slice(0,90).replace(/<[^>]*>/g," ").trim()+").";
    throw new Error(detail||"Réponse de données invalide.");
   }
