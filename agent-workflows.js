@@ -68,3 +68,35 @@ function generate(i,d,lang){let fr=lang==="fr",b=d.business,s=d.sector|| (fr?"vo
 "CLIENT BRIEF\nClient: "+b+"\nIndustry: "+s+"\nService: "+o+"\nAudience: "+a+"\nGoal: "+g+"\n\nDISCOVERY: desired outcome, previous attempts, approved budget/deadline, approver.\n\nCHECKLIST: confirm scope and price in writing; agree timeline and responsibilities; collect materials securely; share draft for approval; record feedback; obtain final acceptance.",
 "CEO WEEKLY REVIEW\nBusiness: "+b+"\nGoal: "+g+"\nOffer: "+o+"\nAudience: "+a+"\n\nPRIORITIES: review leads and next actions; track qualified leads, proposals and wins; compare actual revenue and costs; choose one measurable weekly action.\n\nComplete actual revenue, costs, closed deals and conversion rate. No access to bank accounts or live business data; demo figures are not real."
 ];return h+"\n\n"+texts[i]}window.TekfaAgents={workspace,generate,researchResults,discoverBusinesses}})();
+
+// TEKFA Research API: server-side OpenStreetMap proxy.
+window.TekfaAgents.discoverBusinesses = async function(d) {
+  const response = await fetch("https://tekfa-research-api.amnayphone.workers.dev/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({
+      city: String(d.city || "").trim(),
+      country: String(d.country || "France").trim(),
+      sector: String(d.sector || "").trim()
+    })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.success) {
+    throw new Error(payload.error || "Le serveur de recherche est temporairement indisponible.");
+  }
+  return (payload.businesses || []).map(item => ({
+    name: item.name || "",
+    company: item.name || "",
+    email: item.email || "",
+    phone: item.phone || "",
+    website: item.website || "",
+    address: item.address || "",
+    city: d.city || "",
+    country: d.country || "France",
+    lat: item.latitude ?? null,
+    lon: item.longitude ?? null,
+    source: item.source || "OpenStreetMap",
+    date: new Date().toLocaleDateString("fr-FR"),
+    status: "Nouveau"
+  }));
+};
