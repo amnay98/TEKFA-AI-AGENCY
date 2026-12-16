@@ -5,8 +5,13 @@ async function requestJson(url,options={},ms=15000){
  const timer=setTimeout(()=>controller.abort(),ms);
  try{
   const response=await fetch(url,{...options,signal:controller.signal});
+  const body=await response.text();
   if(!response.ok)throw new Error("Service public indisponible (HTTP "+response.status+").");
-  return await response.json();
+  try{return JSON.parse(body);}catch(parseError){
+   const remark=(body.match(/<remark[^>]*>([\\s\\S]*?)<\\/remark>/i)||[])[1];
+   const detail=remark?remark.replace(/<[^>]*>/g," ").trim():"Réponse non JSON reçue ("+body.slice(0,90).replace(/<[^>]*>/g," ").trim()+").";
+   throw new Error(detail||"Réponse de données invalide.");
+  }
  }finally{clearTimeout(timer);}
 }
 async function discoverBusinesses(d){
@@ -31,7 +36,7 @@ async function discoverBusinesses(d){
  let data=null,lastError="";
  for(const endpoint of endpoints){
   try{
-   data=await requestJson(endpoint+"?data="+encodeURIComponent(query),{headers:{"Accept":"application/json"}},14000);
+   data=await requestJson(endpoint,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"},body:"data="+encodeURIComponent(query)},14000);
    if(data&&Array.isArray(data.elements))break;
    data=null;lastError="Réponse de données invalide.";
   }catch(err){lastError=err.name==="AbortError"?"Délai dépassé":(err.message||"Erreur réseau");data=null;}
