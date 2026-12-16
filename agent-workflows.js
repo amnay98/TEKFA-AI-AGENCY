@@ -14,10 +14,11 @@ async function discoverBusinesses(d){
  if(!city)throw new Error("Indiquez une ville ou une région.");
  let geo;
  try{
-  geo=await requestJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(city+", "+country),{headers:{"Accept":"application/json"}},12000);
- }catch(err){if(err.name==="AbortError")throw new Error("La localisation prend trop de temps. Réessayez.");throw new Error("Impossible de localiser cette ville depuis le service public. Réessayez plus tard.");}
+  geo=await requestJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(city+", "+country),{headers:{"Accept":"application/json"}},10000);
+ }catch(err){if(err.name==="AbortError")throw new Error("La localisation dépasse 10 secondes. Vérifiez la ville puis réessayez.");throw new Error("Le service de localisation est inaccessible depuis ce navigateur. Ouvrez les liens de recherche ou réessayez plus tard.");}
  if(!geo.length)throw new Error("Ville introuvable. Vérifiez le nom de la ville.");
- const b=geo[0].boundingbox.map(Number),south=b[0],north=b[1],west=b[2],east=b[3];
+ const lat=Number(geo[0].lat),lon=Number(geo[0].lon);
+ if(!Number.isFinite(lat)||!Number.isFinite(lon))throw new Error("Coordonnées de ville invalides.");
  let selector='["amenity"~"restaurant|cafe|fast_food|bar|pub|food_court"]';
  if(/boulanger|bakery/.test(sector))selector='["shop"="bakery"]';
  else if(/coiff|beaut|salon/.test(sector))selector='["shop"~"hairdresser|beauty"]';
@@ -25,25 +26,25 @@ async function discoverBusinesses(d){
  else if(/commerce|shop|magasin/.test(sector))selector='["shop"]';
  else if(/pharm/.test(sector))selector='["amenity"="pharmacy"]';
  else if(/dent|médecin|medecin|santé|sante/.test(sector))selector='["amenity"~"doctors|dentist|clinic"]';
- const query='[out:json][timeout:18];(nwr["name"]'+selector+'('+south+','+west+','+north+','+east+'););out center tags 80;';
- const endpoints=["https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter"];
- let data=null;
+ const query='[out:json][timeout:12];(nwr(around:6000,'+lat+','+lon+')["name"]'+selector+';);out center tags 60;';
+ const endpoints=["https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"];
+ let data=null,lastError="";
  for(const endpoint of endpoints){
   try{
-   data=await requestJson(endpoint+"?data="+encodeURIComponent(query),{headers:{"Accept":"application/json"}},22000);
-   break;
-  }catch(err){data=null;}
+   data=await requestJson(endpoint+"?data="+encodeURIComponent(query),{headers:{"Accept":"application/json"}},14000);
+   if(data&&Array.isArray(data.elements))break;
+   data=null;lastError="Réponse de données invalide.";
+  }catch(err){lastError=err.name==="AbortError"?"Délai dépassé":(err.message||"Erreur réseau");data=null;}
  }
- if(!data)throw new Error("Le service de recherche OpenStreetMap ne répond pas depuis le navigateur. Réessayez plus tard ; aucun prospect n'a été ajouté.");
+ if(!data)throw new Error("La recherche publique OpenStreetMap n'a pas répondu ("+lastError+"). Aucun prospect n'a été ajouté. Les liens Google/Bing restent disponibles ; réessayez plus tard.");
  const seen=new Set(),out=[];
  for(const item of data.elements||[]){
   const t=item.tags||{},name=t.name||"";if(!name)continue;
-  const lat=item.lat??item.center?.lat,lon=item.lon??item.center?.lon;
   const address=[t["addr:housenumber"],t["addr:street"],t["addr:postcode"],t["addr:city"]].filter(Boolean).join(" ");
   const key=(name+"|"+address).toLowerCase();if(seen.has(key))continue;seen.add(key);
-  out.push({name,company:name,email:t.email||t["contact:email"]||"",phone:t.phone||t["contact:phone"]||"",website:t.website||t["contact:website"]||"",address,city,country,lat,lon,source:"OpenStreetMap",date:new Date().toLocaleDateString("fr-FR"),status:"Nouveau"});
+  out.push({name,company:name,email:t.email||t["contact:email"]||"",phone:t.phone||t["contact:phone"]||"",website:t.website||t["contact:website"]||"",address,city,country,lat:item.lat??item.center?.lat,lon:item.lon??item.center?.lon,source:"OpenStreetMap",date:new Date().toLocaleDateString("fr-FR"),status:"Nouveau"});
  }
- return out.slice(0,80);
+ return out.slice(0,60);
 }
 function generate(i,d,lang){let fr=lang==="fr",b=d.business,s=d.sector|| (fr?"votre secteur":"your industry"),o=d.offer||(fr?"votre service":"your service"),a=d.audience||(fr?"les petites entreprises":"small businesses"),g=d.goal,t=d.tone||"Professionnel";let h=fr?"BROUILLON DE TRAVAIL":"WORKING DRAFT";let texts=fr?[
 "FICHE DE RECHERCHE\nEntreprise : "+b+"\nSecteur : "+s+"\nObjectif : "+g+"\n\nCible à étudier : "+a+"\nBesoin potentiel : "+o+"\n\nChecklist :\n1. Confirmer l'activité et la localisation.\n2. Vérifier le site officiel et les coordonnées publiques.\n3. Identifier un besoin concret avec une preuve.\n4. Noter la source et la date.\n5. Qualifier le budget, le calendrier et le décideur.\n\nAucune recherche réelle n'a été effectuée par ce modèle.",
