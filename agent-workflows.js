@@ -1,38 +1,40 @@
 (()=>{const names=["Research Agent","Sales Agent","Content Agent","Video Agent","Outreach Agent","Client Manager","CEO Agent"];const labels={fr:["Nom de l'entreprise","Secteur","Offre / service","Clientèle cible","Objectif","Ton","Générer","Résultat","Copier","Modèle gratuit : aucune IA externe n'est connectée. Vérifiez et personnalisez le résultat."],en:["Business name","Industry","Offer / service","Target audience","Goal","Tone","Generate","Result","Copy","Free template: no external AI is connected. Review and customize the result."]};function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}function workspace(i,lang){if(i===0)return researchWorkspace(lang);let l=labels[lang]||labels.fr;return '<div class="page-head"><div><div class="eyebrow">TEKFA AI AGENCY / WORKSPACE</div><h1>'+names[i]+'</h1><p>'+l[9]+'</p></div><button class="secondary" data-go="agents">← '+(lang==="fr"?"Retour aux agents":"Back to agents")+'</button></div><div class="panel"><form id="agentForm" data-agent-index="'+i+'"><div class="form-row">'+[[l[0],"business"],[l[1],"sector"],[l[2],"offer"],[l[3],"audience"],[l[4],"goal"],[l[5],"tone"]].map((x,n)=>'<div class="field"><label>'+x[0]+(n===0||n===4?" *":"")+'</label><input name="'+x[1]+'" '+(n===0||n===4?"required":"")+' maxlength="180"></div>').join("")+'</div><button class="primary">'+l[6]+' →</button></form></div><div class="panel" id="agentResult" hidden><div class="panel-head"><h3>'+l[7]+'</h3><button class="secondary" type="button" id="copyAgentResult">'+l[8]+'</button></div><pre class="agent-output" id="agentOutput"></pre></div><p class="hint">'+l[9]+'</p>'}function researchWorkspace(lang){const fr=lang==="fr";return '<div class="page-head"><div><div class="eyebrow">TEKFA AI AGENCY / PROSPECTING</div><h1>Research Agent</h1><p>'+(fr?"Prépare une recherche ciblée de petites entreprises et ouvre les résultats publics.":"Prepare a targeted small-business search and open public results.")+'</p></div><button class="secondary" data-go="agents">← '+(fr?"Retour aux agents":"Back to agents")+'</button></div><div class="panel"><form id="agentForm" data-agent-index="0"><div class="form-row"><div class="field"><label>'+(fr?"Pays":"Country")+'</label><select name="country"><option>France</option><option>Belgique</option><option>Canada</option></select></div><div class="field"><label>'+(fr?"Ville ou région":"City or region")+'</label><input name="city" placeholder="'+(fr?"Ex. Paris, Lyon, Montréal":"e.g. Paris, Lyon, Montreal")+'"></div><div class="field"><label>'+(fr?"Secteur d'activité":"Industry")+'</label><input name="sector" required placeholder="'+(fr?"Ex. restaurants, salons de beauté":"e.g. restaurants, beauty salons")+'"></div><div class="field"><label>'+(fr?"Type d'entreprise recherché":"Business type")+'</label><input name="kind" placeholder="'+(fr?"Ex. indépendants, PME":"e.g. independent shops, SMEs")+'"></div></div><button class="primary">'+(fr?"Préparer ma recherche":"Prepare my search")+' →</button></form></div><div class="panel"><b>'+(fr?"Comment ça marche":"How it works")+'</b><p class="hint">'+(fr?"Le Research Agent prépare des recherches ciblées vers les annuaires et moteurs publics. Ouvre les résultats, vérifie chaque entreprise et ajoute uniquement les coordonnées professionnelles publiées.":"Research Agent prepares targeted searches across public search engines and directories. Open results, verify each business, and add only publicly listed professional contact details.")+'</p></div><div class="panel" id="agentResult" hidden><h3>'+(fr?"Recherche d'entreprises":"Business discovery")+'</h3><div id="researchLinks"></div><div id="researchStatus" class="hint" aria-live="polite"></div><div id="researchBusinesses"></div><p class="hint">'+(fr?"Sources : OpenStreetMap et données publiques. Les coordonnées peuvent être incomplètes ; vérifiez chaque fiche avant tout contact.":"Sources: OpenStreetMap and public data. Contact details may be incomplete; verify each listing before outreach.")+'</p></div>'}
 function researchResults(d,lang){const fr=lang==="fr",country=d.country||"France",city=(d.city||"").trim(),sector=(d.sector||"petites entreprises").trim(),kind=(d.kind||"").trim(),place=[city,country].filter(Boolean).join(" ");const q1=[sector,kind,"entreprises",place].filter(Boolean).join(" "),q2=[sector,"site officiel",place].filter(Boolean).join(" "),q3=[sector,"contact email téléphone",place].filter(Boolean).join(" "),q4=[sector,"Google Maps",place].filter(Boolean).join(" ");const items=[[fr?"Trouver des entreprises":"Find businesses","https://www.google.com/search?q="+encodeURIComponent(q1)],[fr?"Sites officiels":"Official websites","https://www.google.com/search?q="+encodeURIComponent(q2)],[fr?"Coordonnées professionnelles publiques":"Public business contact details","https://www.google.com/search?q="+encodeURIComponent(q3)],[fr?"Carte des entreprises":"Business map","https://www.google.com/maps/search/"+encodeURIComponent(q4)],[fr?"Recherche complémentaire Bing":"Additional Bing search","https://www.bing.com/search?q="+encodeURIComponent(q1)]];return '<div class="agent-links">'+items.map(x=>'<p><a class="secondary" href="'+x[1]+'" target="_blank" rel="noopener noreferrer">'+x[0]+' ↗</a></p>').join("")+'</div><p><b>'+(fr?"Cible":"Target")+':</b> '+esc([sector,kind,place].filter(Boolean).join(" · "))+'</p>'}
-async function fetchTimed(url,options={},ms=15000){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
- try{return await fetch(url,{...options,signal:controller.signal});}finally{clearTimeout(timer);}
+async function requestJson(url,options={},ms=15000){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),ms);
+ try{
+  const response=await fetch(url,{...options,signal:controller.signal});
+  if(!response.ok)throw new Error("Service public indisponible (HTTP "+response.status+").");
+  return await response.json();
+ }finally{clearTimeout(timer);}
 }
 async function discoverBusinesses(d){
  const city=(d.city||"").trim(),country=(d.country||"France").trim(),sector=(d.sector||"").toLowerCase();
- if(!city) throw new Error("Indiquez une ville ou une région.");
+ if(!city)throw new Error("Indiquez une ville ou une région.");
  let geo;
  try{
-  const geoRes=await fetchTimed("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(city+", "+country),{headers:{"Accept":"application/json"}},12000);
-  if(!geoRes.ok) throw new Error("Localisation indisponible (HTTP "+geoRes.status+").");
-  geo=await geoRes.json();
- }catch(err){if(err.name==="AbortError")throw new Error("La localisation prend trop de temps. Réessayez.");throw err;}
- if(!geo.length) throw new Error("Ville introuvable. Vérifiez le nom de la ville.");
+  geo=await requestJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(city+", "+country),{headers:{"Accept":"application/json"}},12000);
+ }catch(err){if(err.name==="AbortError")throw new Error("La localisation prend trop de temps. Réessayez.");throw new Error("Impossible de localiser cette ville depuis le service public. Réessayez plus tard.");}
+ if(!geo.length)throw new Error("Ville introuvable. Vérifiez le nom de la ville.");
  const b=geo[0].boundingbox.map(Number),south=b[0],north=b[1],west=b[2],east=b[3];
  let selector='["amenity"~"restaurant|cafe|fast_food|bar|pub|food_court"]';
- if(/boulanger|bakery/.test(sector)) selector='["shop"="bakery"]';
- else if(/coiff|beaut|salon/.test(sector)) selector='["shop"~"hairdresser|beauty"]';
- else if(/hotel|hôtel/.test(sector)) selector='["tourism"="hotel"]';
- else if(/commerce|shop|magasin/.test(sector)) selector='["shop"]';
- else if(/pharm/.test(sector)) selector='["amenity"="pharmacy"]';
- else if(/dent|médecin|medecin|santé|sante/.test(sector)) selector='["amenity"~"doctors|dentist|clinic"]';
- const query='[out:json][timeout:20];(nwr["name"]'+selector+'('+south+','+west+','+north+','+east+'););out center tags 80;';
+ if(/boulanger|bakery/.test(sector))selector='["shop"="bakery"]';
+ else if(/coiff|beaut|salon/.test(sector))selector='["shop"~"hairdresser|beauty"]';
+ else if(/hotel|hôtel/.test(sector))selector='["tourism"="hotel"]';
+ else if(/commerce|shop|magasin/.test(sector))selector='["shop"]';
+ else if(/pharm/.test(sector))selector='["amenity"="pharmacy"]';
+ else if(/dent|médecin|medecin|santé|sante/.test(sector))selector='["amenity"~"doctors|dentist|clinic"]';
+ const query='[out:json][timeout:18];(nwr["name"]'+selector+'('+south+','+west+','+north+','+east+'););out center tags 80;';
  const endpoints=["https://overpass.kumi.systems/api/interpreter","https://overpass-api.de/api/interpreter"];
- let data=null,lastError=null;
+ let data=null;
  for(const endpoint of endpoints){
   try{
-   const res=await fetchTimed(endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8","Accept":"application/json"},body:"data="+encodeURIComponent(query)},18000);
-   if(!res.ok)throw new Error("Service public indisponible (HTTP "+res.status+").");
-   data=await res.json();break;
-  }catch(err){lastError=err;}
+   data=await requestJson(endpoint+"?data="+encodeURIComponent(query),{headers:{"Accept":"application/json"}},22000);
+   break;
+  }catch(err){data=null;}
  }
- if(!data){if(lastError?.name==="AbortError")throw new Error("La recherche publique est trop lente. Réessayez dans une minute.");throw new Error("Les serveurs OpenStreetMap sont momentanément indisponibles. Réessayez plus tard.");}
+ if(!data)throw new Error("Le service de recherche OpenStreetMap ne répond pas depuis le navigateur. Réessayez plus tard ; aucun prospect n'a été ajouté.");
  const seen=new Set(),out=[];
  for(const item of data.elements||[]){
   const t=item.tags||{},name=t.name||"";if(!name)continue;
