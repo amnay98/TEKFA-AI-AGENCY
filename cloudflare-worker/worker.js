@@ -337,7 +337,7 @@ export default {
       let businesses = candidates;
       let sireneStats = null;
       if (independentRequested && /france/i.test(country)) {
-        const checked = await qualifyWithSirene(candidates.slice(0, 30), city, country);
+        const checked = await qualifyWithSirene(candidates.slice(0, 24), city, country);
         businesses = checked.filter(item => item.sireneStatus === "small_active_match");
         sireneStats = {
           checked: checked.length,
