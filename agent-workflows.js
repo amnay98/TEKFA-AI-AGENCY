@@ -77,7 +77,8 @@ window.TekfaAgents.discoverBusinesses = async function(d) {
     body: JSON.stringify({
       city: String(d.city || "").trim(),
       country: String(d.country || "France").trim(),
-      sector: String(d.sector || "").trim()
+      sector: String(d.sector || "").trim(),
+      kind: String(d.kind || "").trim()
     })
   });
   const payload = await response.json().catch(() => ({}));
@@ -96,6 +97,8 @@ window.TekfaAgents.discoverBusinesses = async function(d) {
     lat: item.latitude ?? null,
     lon: item.longitude ?? null,
     source: item.source || "OpenStreetMap",
+    qualification: item.qualification || "Fiche à vérifier",
+    contactCompleteness: item.contactCompleteness || 0,
     date: new Date().toLocaleDateString("fr-FR"),
     status: "Nouveau"
   }));
