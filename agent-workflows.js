@@ -43,6 +43,12 @@ async function discoverBusinesses(d){
   lon:item.longitude??null,
   source:item.source||"OpenStreetMap",
   qualification:item.qualification||"À vérifier",
+  siren:item.siren||"",
+  siret:item.siret||"",
+  legalName:item.legalName||"",
+  sireneStatus:item.sireneStatus||"",
+  establishmentCount:item.establishmentCount||null,
+  sireneUrl:item.sireneUrl||"",
   contactCompleteness:Number(item.contactCompleteness||0),
   date:new Date().toLocaleDateString("fr-FR"),
   status:"Nouveau"
