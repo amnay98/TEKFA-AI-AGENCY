@@ -13,7 +13,8 @@ const DEFAULT_ORIGIN = "https://amnay98.github.io";
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter"
+  "https://overpass.private.coffee/api/interpreter",
+  "https://overpass.nchc.org.tw/api/interpreter"
 ];
 
 function corsHeaders(request, env) {
@@ -95,36 +96,46 @@ async function queryOverpass(lat, lon, sector) {
     // Public Overpass instances enforce rate limits; stagger fallback requests.
     if (index > 0) await wait(1200 * index);
     try {
-      const response = await fetchWithTimeout(endpoint, {
+      // Retry as GET when a mirror rejects POST or returns a non-JSON gateway page.
+      let response = await fetchWithTimeout(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
           "Accept": "application/json",
-          "User-Agent": "TEKFA-Research-API/1.1"
+          "User-Agent": "TEKFA-Research-API/1.2"
         },
         body: "data=" + encodeURIComponent(query)
       }, 20000);
       if (response.status === 429 || response.status === 503 || response.status === 504) {
-        const retryAfter = Number(response.headers.get("Retry-After") || 0);
         lastError = new Error("Les serveurs cartographiques limitent temporairement les recherches (" + response.status + "). Réessaie dans une minute.");
-        if (retryAfter > 0 && retryAfter <= 3) await wait(retryAfter * 1000);
         continue;
       }
-      if (!response.ok) {
-        lastError = new Error("Le service de recherche cartographique est temporairement indisponible (" + response.status + ").");
-        continue;
+      let raw = response.ok ? await response.text() : "";
+      let payload = null;
+      if (response.ok) {
+        try { payload = JSON.parse(raw); } catch { /* fallback GET below */ }
       }
-      const raw = await response.text();
-      let payload;
-      try {
-        payload = JSON.parse(raw);
-      } catch {
-        const remark = (raw.match(/<remark[^>]*>([\s\S]*?)<\/remark>/i) || [])[1];
-        const detail = remark
-          ? remark.replace(/<[^>]*>/g, " ").trim().slice(0, 220)
-          : "Un serveur cartographique a renvoyé une réponse XML au lieu de JSON.";
-        lastError = new Error(detail || "Réponse cartographique invalide.");
-        continue;
+      if (!payload || !Array.isArray(payload.elements)) {
+        const getUrl = endpoint + "?data=" + encodeURIComponent(query);
+        response = await fetchWithTimeout(getUrl, {
+          headers: {
+            "Accept": "application/json",
+            "User-Agent": "TEKFA-Research-API/1.2"
+          }
+        }, 20000);
+        if (!response.ok) {
+          lastError = new Error("Serveur cartographique temporairement indisponible (" + response.status + ").");
+          continue;
+        }
+        raw = await response.text();
+        try { payload = JSON.parse(raw); } catch {
+          const remark = (raw.match(/<remark[^>]*>([\\s\\S]*?)<\\/remark>/i) || [])[1];
+          const detail = remark
+            ? remark.replace(/<[^>]*>/g, " ").trim().slice(0, 180)
+            : "Réponse cartographique non JSON.";
+          lastError = new Error(detail || "Réponse cartographique invalide.");
+          continue;
+        }
       }
       if (!payload || !Array.isArray(payload.elements)) {
         lastError = new Error("Réponse cartographique JSON incomplète.");
