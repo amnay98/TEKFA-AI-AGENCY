@@ -77,7 +77,8 @@ async function geocode(city, country) {
   const response = await fetchWithTimeout(url.toString(), {
     headers: { "Accept": "application/json", "User-Agent": "TEKFA-Research-API/1.0 (business discovery)" }
   }, 10000);
-  if (!response.ok) throw new Error("Le service de localisation est temporairement indisponible.");
+  console.log("[TEKFA] Nominatim geocoding status:", response.status);
+  if (!response.ok) throw new Error("Le service de localisation est temporairement indisponible (HTTP " + response.status + ").");
   const results = await response.json();
   if (!Array.isArray(results) || !results.length) throw new Error("Ville introuvable. Vérifie le nom de la ville et du pays.");
   return { lat: Number(results[0].lat), lon: Number(results[0].lon) };
@@ -107,6 +108,7 @@ async function queryOverpass(lat, lon, sector) {
         },
         body: "data=" + encodeURIComponent(query)
       }, 20000);
+      console.log("[TEKFA] Overpass POST", endpoint, "status:", response.status);
       if (response.status === 429 || response.status === 503 || response.status === 504) {
         lastError = new Error("Les serveurs cartographiques limitent temporairement les recherches (" + response.status + "). Réessaie dans une minute.");
         continue;
@@ -124,6 +126,7 @@ async function queryOverpass(lat, lon, sector) {
             "User-Agent": "TEKFA-Research-API/1.2"
           }
         }, 20000);
+        console.log("[TEKFA] Overpass GET", endpoint, "status:", response.status);
         if (!response.ok) {
           lastError = new Error("Serveur cartographique temporairement indisponible (" + response.status + ").");
           continue;
@@ -144,6 +147,7 @@ async function queryOverpass(lat, lon, sector) {
       }
       return payload.elements;
     } catch (error) {
+      console.log("[TEKFA] Overpass request failed", endpoint, String(error && error.message || error));
       lastError = error;
     }
   }
@@ -361,7 +365,8 @@ export default {
       }, 200, headers);
     } catch (error) {
       const message = error && error.message ? error.message : "Erreur temporaire pendant la recherche.";
-      return json({ success: false, error: message }, 200, headers);
+      console.log("[TEKFA] Search failed:", message);
+      return json({ success: false, error: message }, 502, headers);
     }
   }
 };
