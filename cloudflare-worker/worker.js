@@ -88,7 +88,7 @@ async function wait(ms) {
 async function queryOverpass(lat, lon, sector) {
   const filter = sectorFilter(sector);
   // A smaller search area reduces load on shared public Overpass servers.
-  const query = '[out:json][timeout:15];(nwr(around:4000,' + lat + ',' + lon + ')' + filter + ';);out center tags 60;';
+  const query = '[out:json][timeout:15];(nwr(around:4000,' + lat + ',' + lon + ')' + filter + ';);out center tags 120;';
   let lastError;
   for (let index = 0; index < OVERPASS_ENDPOINTS.length; index++) {
     const endpoint = OVERPASS_ENDPOINTS[index];
@@ -154,6 +154,9 @@ function toBusiness(element) {
     latitude: lat,
     longitude: lon,
     category: tags.amenity || tags.shop || tags.tourism || "",
+    brand: tags.brand || "",
+    operator: tags.operator || "",
+    branch: tags.branch || "",
     source: "OpenStreetMap"
   };
 }
@@ -186,15 +189,35 @@ export default {
       const city = String(body.city || "").trim().slice(0, 100);
       const country = String(body.country || "").trim().slice(0, 100);
       const sector = String(body.sector || "").trim().slice(0, 100);
+      const kind = String(body.kind || "").trim().slice(0, 100);
       if (!city || !sector) {
         return json({ success: false, error: "La ville et le secteur sont obligatoires." }, 400, headers);
       }
 
       const point = await geocode(city, country);
       const elements = await queryOverpass(point.lat, point.lon, sector);
+      const independentRequested = /indépend|independen|independent/i.test(kind);
+      const seen = new Set();
       const businesses = elements
-        .filter(item => item.tags && (item.tags.name || item.tags.brand))
-        .map(toBusiness);
+        .filter(item => item.tags && item.tags.name)
+        .map(toBusiness)
+        .filter(item => {
+          const key = (item.name + "|" + item.address).toLocaleLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          // Brand/operator tags can reveal chain affiliation; missing tags do not prove independence.
+          if (independentRequested && (item.brand || item.operator || item.branch)) return false;
+          return true;
+        })
+        .map(item => ({
+          ...item,
+          qualification: independentRequested
+            ? "Candidat sans enseigne/opérateur déclaré dans OSM — indépendance à vérifier"
+            : "Fiche OpenStreetMap — entreprise et coordonnées à vérifier",
+          contactCompleteness: [item.phone, item.email, item.website].filter(Boolean).length
+        }))
+        .sort((a, b) => b.contactCompleteness - a.contactCompleteness)
+        .slice(0, 60);
 
       return json({
         success: true,
