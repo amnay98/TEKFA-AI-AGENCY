@@ -39,7 +39,7 @@ function json(data, status, headers) {
 
 function sectorFilter(sector) {
   const s = String(sector || "").toLowerCase();
-  if (/restaurant|restauration|food|café|cafe|bar|hotel|hôtel/.test(s)) {
+  if (/restaurant|restaurants|restauration|food|café|cafe|bar|hotel|hôtel/.test(s)) {
     return '["amenity"~"restaurant|cafe|fast_food|bar|pub|food_court"]';
   }
   if (/beauty|beauté|coiff|salon|barber/.test(s)) {
@@ -114,8 +114,23 @@ async function queryOverpass(lat, lon, sector) {
         lastError = new Error("Le service de recherche cartographique est temporairement indisponible (" + response.status + ").");
         continue;
       }
-      const payload = await response.json();
-      return Array.isArray(payload.elements) ? payload.elements : [];
+      const raw = await response.text();
+      let payload;
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        const remark = (raw.match(/<remark[^>]*>([\\s\\S]*?)<\\/remark>/i) || [])[1];
+        const detail = remark
+          ? remark.replace(/<[^>]*>/g, " ").trim().slice(0, 220)
+          : "Un serveur cartographique a renvoyé une réponse XML au lieu de JSON.";
+        lastError = new Error(detail || "Réponse cartographique invalide.");
+        continue;
+      }
+      if (!payload || !Array.isArray(payload.elements)) {
+        lastError = new Error("Réponse cartographique JSON incomplète.");
+        continue;
+      }
+      return payload.elements;
     } catch (error) {
       lastError = error;
     }
