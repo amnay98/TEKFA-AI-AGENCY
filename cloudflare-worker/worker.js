@@ -129,7 +129,7 @@ async function queryOverpass(lat, lon, sector) {
         }
         raw = await response.text();
         try { payload = JSON.parse(raw); } catch {
-          const remark = (raw.match(/<remark[^>]*>([\\s\\S]*?)<\\/remark>/i) || [])[1];
+          const remark = (raw.match(/<remark[^>]*>([\s\\S]*?)<\/remark>/i) || [])[1];
           const detail = remark
             ? remark.replace(/<[^>]*>/g, " ").trim().slice(0, 180)
             : "Réponse cartographique non JSON.";
