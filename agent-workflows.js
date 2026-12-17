@@ -101,6 +101,12 @@ window.TekfaAgents.discoverBusinesses = async function(d) {
     lon: item.longitude ?? null,
     source: item.source || "OpenStreetMap",
     qualification: item.qualification || "Fiche à vérifier",
+    siren: item.siren || "",
+    siret: item.siret || "",
+    legalName: item.legalName || "",
+    sireneStatus: item.sireneStatus || "",
+    establishmentCount: item.establishmentCount || null,
+    sireneUrl: item.sireneUrl || "",
     contactCompleteness: item.contactCompleteness || 0,
     date: new Date().toLocaleDateString("fr-FR"),
     status: "Nouveau"
