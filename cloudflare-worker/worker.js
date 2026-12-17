@@ -161,6 +161,98 @@ function toBusiness(element) {
   };
 }
 
+
+function normalizeCompanyName(value) {
+  return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ").trim().replace(/\\s+/g, " ");
+}
+
+function companyNameScore(a, b) {
+  const left = normalizeCompanyName(a);
+  const right = normalizeCompanyName(b);
+  if (!left || !right) return 0;
+  if (left === right || left.includes(right) || right.includes(left)) return 1;
+  const stop = new Set(["le","la","les","de","du","des","d","l","et","the","restaurant","cafe"]);
+  const aa = new Set(left.split(" ").filter(x => x.length > 2 && !stop.has(x)));
+  const bb = new Set(right.split(" ").filter(x => x.length > 2 && !stop.has(x)));
+  if (!aa.size || !bb.size) return 0;
+  const overlap = [...aa].filter(x => bb.has(x)).length;
+  return overlap / Math.max(aa.size, bb.size);
+}
+
+async function verifySirene(item, city, country) {
+  try {
+    const url = new URL("https://recherche-entreprises.api.gouv.fr/search");
+    url.searchParams.set("q", item.name + " " + city);
+    url.searchParams.set("per_page", "5");
+    url.searchParams.set("minimal", "true");
+    url.searchParams.set("include", "siege,matching_etablissements");
+    const response = await fetchWithTimeout(url.toString(), {
+      headers: {
+        "Accept": "application/json",
+        "User-Agent": "TEKFA-Research-API/1.0 (business qualification)"
+      }
+    }, 9000);
+    if (!response.ok) throw new Error("SIRENE HTTP " + response.status);
+    const payload = await response.json();
+    const results = Array.isArray(payload.results) ? payload.results : [];
+    const match = results
+      .map(result => ({ result, score: companyNameScore(item.name, result.nom_complet || result.nom_raison_sociale) }))
+      .filter(entry => entry.score >= 0.6)
+      .sort((a, b) => b.score - a.score)[0];
+    if (!match) {
+      return {
+        ...item,
+        sireneStatus: "not_found",
+        qualification: "Non vérifié dans SIRENE — à contrôler manuellement"
+      };
+    }
+    const company = match.result;
+    const establishments = Number(company.nombre_etablissements || 0);
+    const active = company.etat_administratif === "A";
+    const large = company.categorie_entreprise === "GE" ||
+      company.categorie_entreprise === "ETI" || establishments > 5;
+    const siren = String(company.siren || "");
+    const matching = Array.isArray(company.matching_etablissements) ? company.matching_etablissements : [];
+    const siret = (matching.find(x => x && x.siret) || {}).siret ||
+      (company.siege && company.siege.siret) || "";
+    return {
+      ...item,
+      siren,
+      siret,
+      legalName: company.nom_complet || company.nom_raison_sociale || "",
+      companyCategory: company.categorie_entreprise || "",
+      establishmentCount: establishments || null,
+      sireneStatus: !active ? "closed" : large ? "large_structure" : "active_match",
+      qualification: !active
+        ? "Exclu — entreprise cessée selon SIRENE"
+        : large
+          ? "Exclu — grande structure ou réseau multi-établissements (SIRENE)"
+          : "Entreprise active trouvée dans SIRENE — indépendance à vérifier",
+      sireneUrl: siren ? "https://annuaire-entreprises.data.gouv.fr/entreprise/" + siren : ""
+    };
+  } catch (error) {
+    return {
+      ...item,
+      sireneStatus: "unavailable",
+      qualification: "SIRENE indisponible — vérification manuelle nécessaire"
+    };
+  }
+}
+
+async function qualifyWithSirene(items, city, country) {
+  const output = items.slice();
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(5, output.length) }, async () => {
+    while (cursor < output.length) {
+      const index = cursor++;
+      output[index] = await verifySirene(output[index], city, country);
+    }
+  });
+  await Promise.all(workers);
+  return output;
+}
+
 export default {
   async fetch(request, env) {
     const headers = corsHeaders(request, env);
@@ -198,26 +290,48 @@ export default {
       const elements = await queryOverpass(point.lat, point.lon, sector);
       const independentRequested = /indépend|independen|independent/i.test(kind);
       const seen = new Set();
-      const businesses = elements
+      const candidates = elements
         .filter(item => item.tags && item.tags.name)
         .map(toBusiness)
         .filter(item => {
           const key = (item.name + "|" + item.address).toLocaleLowerCase();
           if (seen.has(key)) return false;
           seen.add(key);
-          // Brand/operator tags can reveal chain affiliation; missing tags do not prove independence.
+          // Explicit OSM brand/operator/branch tags are excluded from an independent-business search.
           if (independentRequested && (item.brand || item.operator || item.branch)) return false;
           return true;
         })
         .map(item => ({
           ...item,
           qualification: independentRequested
-            ? "Candidat sans enseigne/opérateur déclaré dans OSM — indépendance à vérifier"
+            ? "Candidat local — vérification SIRENE en cours"
             : "Fiche OpenStreetMap — entreprise et coordonnées à vérifier",
           contactCompleteness: [item.phone, item.email, item.website].filter(Boolean).length
         }))
         .sort((a, b) => b.contactCompleteness - a.contactCompleteness)
         .slice(0, 60);
+
+      // The public French company-search API is used only for French searches.
+      // A missing match never means that a business is not registered or independent.
+      let businesses = candidates;
+      if (independentRequested && /france/i.test(country)) {
+        const checked = await qualifyWithSirene(candidates.slice(0, 25), city, country);
+        const remaining = candidates.slice(25).map(item => ({
+          ...item,
+          sireneStatus: "not_checked",
+          qualification: "À vérifier — contrôle SIRENE non effectué sur cette fiche"
+        }));
+        businesses = checked.concat(remaining).filter(item =>
+          item.sireneStatus !== "closed" && item.sireneStatus !== "large_structure"
+        );
+      }
+
+      const sireneStats = {
+        activeMatches: businesses.filter(item => item.sireneStatus === "active_match").length,
+        notFound: businesses.filter(item => item.sireneStatus === "not_found").length,
+        unavailable: businesses.filter(item => item.sireneStatus === "unavailable").length,
+        excluded: candidates.length - businesses.length
+      };
 
       return json({
         success: true,
@@ -225,6 +339,7 @@ export default {
         country,
         sector,
         count: businesses.length,
+        sireneStats,
         businesses
       }, 200, headers);
     } catch (error) {
