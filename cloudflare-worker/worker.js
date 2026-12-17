@@ -119,7 +119,7 @@ async function queryOverpass(lat, lon, sector) {
       try {
         payload = JSON.parse(raw);
       } catch {
-        const remark = (raw.match(/<remark[^>]*>([\\s\\S]*?)<\\/remark>/i) || [])[1];
+        const remark = (raw.match(/<remark[^>]*>([\s\S]*?)<\/remark>/i) || [])[1];
         const detail = remark
           ? remark.replace(/<[^>]*>/g, " ").trim().slice(0, 220)
           : "Un serveur cartographique a renvoyé une réponse XML au lieu de JSON.";
