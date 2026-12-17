@@ -81,20 +81,35 @@ async function geocode(city, country) {
   return { lat: Number(results[0].lat), lon: Number(results[0].lon) };
 }
 
+async function wait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 async function queryOverpass(lat, lon, sector) {
   const filter = sectorFilter(sector);
-  const query = '[out:json][timeout:20];(nwr(around:6000,' + lat + ',' + lon + ')' + filter + ';);out center tags 80;';
+  // A smaller search area reduces load on shared public Overpass servers.
+  const query = '[out:json][timeout:15];(nwr(around:4000,' + lat + ',' + lon + ')' + filter + ';);out center tags 60;';
   let lastError;
-  for (const endpoint of OVERPASS_ENDPOINTS) {
+  for (let index = 0; index < OVERPASS_ENDPOINTS.length; index++) {
+    const endpoint = OVERPASS_ENDPOINTS[index];
+    // Public Overpass instances enforce rate limits; stagger fallback requests.
+    if (index > 0) await wait(1200 * index);
     try {
       const response = await fetchWithTimeout(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-          "Accept": "application/json"
+          "Accept": "application/json",
+          "User-Agent": "TEKFA-Research-API/1.1"
         },
         body: "data=" + encodeURIComponent(query)
-      }, 24000);
+      }, 20000);
+      if (response.status === 429 || response.status === 503 || response.status === 504) {
+        const retryAfter = Number(response.headers.get("Retry-After") || 0);
+        lastError = new Error("Les serveurs cartographiques limitent temporairement les recherches (" + response.status + "). Réessaie dans une minute.");
+        if (retryAfter > 0 && retryAfter <= 3) await wait(retryAfter * 1000);
+        continue;
+      }
       if (!response.ok) {
         lastError = new Error("Le service de recherche cartographique est temporairement indisponible (" + response.status + ").");
         continue;
