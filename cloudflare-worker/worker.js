@@ -144,6 +144,77 @@ async function queryOverpass(lat, lon, sector) {
   }
 }
 
+async function searchSireneNearby(point, sector, kind) {
+  const url = new URL("https://recherche-entreprises.api.gouv.fr/near_point");
+  url.searchParams.set("lat", String(point.lat));
+  url.searchParams.set("long", String(point.lon));
+  url.searchParams.set("radius", "5");
+  url.searchParams.set("section_activite_principale", "I");
+  url.searchParams.set("per_page", "25");
+  url.searchParams.set("page", "1");
+  url.searchParams.set("limite_matching_etablissements", "25");
+  url.searchParams.set("minimal", "true");
+  url.searchParams.set("include", "matching_etablissements,siege");
+  const response = await fetchWithTimeout(url.toString(), {
+    headers: { "Accept": "application/json", "User-Agent": "TEKFA-Research-API/2.0 (public business discovery)" }
+  }, 14000);
+  if (!response.ok) throw new Error("Annuaire public SIRENE indisponible (HTTP " + response.status + ").");
+  const payload = await response.json();
+  const results = Array.isArray(payload.results) ? payload.results : [];
+  const restaurantSearch = /restaurant|restauration|food|café|cafe|bar|fast.?food/i.test(sector);
+  const independentRequested = /indépend|independen|independent/i.test(kind);
+  const seen = new Set();
+  const businesses = [];
+
+  for (const company of results) {
+    // Respect the official opposition to commercial prospecting.
+    if (!company || company.etat_administratif !== "A" || company.opposition_diffusion_commerciale === true) continue;
+    const establishments = Array.isArray(company.matching_etablissements) ? company.matching_etablissements : [];
+    for (const establishment of establishments) {
+      if (!establishment || establishment.etat_administratif !== "A") continue;
+      const activity = String(establishment.activite_principale || company.activite_principale || "");
+      if (restaurantSearch && !activity.startsWith("56")) continue;
+      const lat = Number(establishment.latitude);
+      const lon = Number(establishment.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const name = establishment.nom_commercial || (Array.isArray(establishment.liste_enseignes) && establishment.liste_enseignes[0]) || company.nom_complet || company.nom_raison_sociale;
+      if (!name) continue;
+      const key = String(establishment.siret || company.siren || name);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const count = Number(company.nombre_etablissements || 0);
+      const large = company.categorie_entreprise === "GE" || company.categorie_entreprise === "ETI" || count > 5;
+      if (independentRequested && (large || !count)) continue;
+      businesses.push({
+        name,
+        email: "",
+        phone: "",
+        website: "",
+        address: establishment.adresse || [establishment.code_postal, establishment.libelle_commune].filter(Boolean).join(" "),
+        latitude: lat,
+        longitude: lon,
+        category: activity,
+        brand: "",
+        operator: "",
+        branch: "",
+        source: "Annuaire officiel des entreprises (SIRENE)",
+        siren: company.siren || "",
+        siret: establishment.siret || "",
+        legalName: company.nom_complet || company.nom_raison_sociale || "",
+        companyCategory: company.categorie_entreprise || "",
+        establishmentCount: count,
+        sireneStatus: "active_official_record",
+        qualification: independentRequested
+          ? "Entreprise active, établissement géolocalisé et structure de petite taille selon SIRENE — indépendance à confirmer"
+          : "Établissement actif et géolocalisé dans les données publiques SIRENE",
+        sireneUrl: company.siren ? "https://annuaire-entreprises.data.gouv.fr/entreprise/" + company.siren : "",
+        contactCompleteness: 0
+      });
+    }
+  }
+  return businesses;
+}
+
 function toBusiness(element) {
   const tags = element.tags || {};
   const center = element.center || {};
@@ -302,10 +373,23 @@ export default {
       }
 
       const point = await geocode(city, country);
-      const elements = await queryOverpass(point.lat, point.lon, sector);
       const independentRequested = /indépend|independen|independent/i.test(kind);
+      let elements = [];
+      let mapFallbackBusinesses = null;
+      let mapSourceError = "";
+      try {
+        elements = await queryOverpass(point.lat, point.lon, sector);
+      } catch (mapError) {
+        mapSourceError = mapError && mapError.message ? mapError.message : "Service cartographique indisponible.";
+        if (/france/i.test(country)) {
+          console.log("[TEKFA] Overpass unavailable; switching to official SIRENE nearby search.");
+          mapFallbackBusinesses = await searchSireneNearby(point, sector, kind);
+        } else {
+          throw mapError;
+        }
+      }
       const seen = new Set();
-      const candidates = elements
+      const candidates = mapFallbackBusinesses || elements
         .filter(item => item.tags && item.tags.name)
         .map(toBusiness)
         .filter(item => {
@@ -330,8 +414,13 @@ export default {
       // a strong SIRENE name match, active legal status and a small establishment count.
       // A small legal structure is not proof of independent ownership.
       let businesses = candidates;
-      let sireneStats = null;
-      if (independentRequested && /france/i.test(country)) {
+      let sireneStats = mapFallbackBusinesses ? {
+        source: "SIRENE officiel (repli cartographique)",
+        mapSourceError,
+        qualified: candidates.length,
+        note: "Les résultats proviennent des établissements actifs géolocalisés ; l'indépendance reste à confirmer."
+      } : null;
+      if (!mapFallbackBusinesses && independentRequested && /france/i.test(country)) {
         const checked = await qualifyWithSirene(candidates.slice(0, 12), city, country);
         businesses = checked.filter(item => item.sireneStatus === "small_active_match");
         sireneStats = {
