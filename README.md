@@ -15,7 +15,9 @@ Responsive French/English AI-agency dashboard for small businesses.
 - Seven original template workspaces.
 - 65 additional catalogue workspaces that show assigned skills and prepare task briefs.
 - Research Worker connection for public business discovery (availability and result quality must be tested separately).
-- Local lead storage in the current browser.
+- Local lead storage in the current browser
+- Lead pipeline statuses: New, Contacted, Interested, Converted and Lost
+- Client list derived from leads explicitly marked Converted.
 - Service catalogue and demonstration finance view.
 - PWA service worker.
 
