@@ -90,68 +90,56 @@ async function wait(ms) {
 
 async function queryOverpass(lat, lon, sector) {
   const filter = sectorFilter(sector);
-  // A smaller search area reduces load on shared public Overpass servers.
-  const query = '[out:json][timeout:15];(nwr(around:4000,' + lat + ',' + lon + ')' + filter + ';);out center tags 120;';
-  let lastError;
-  for (let index = 0; index < OVERPASS_ENDPOINTS.length; index++) {
-    const endpoint = OVERPASS_ENDPOINTS[index];
-    // Public Overpass instances enforce rate limits; stagger fallback requests.
-    if (index > 0) await wait(1200 * index);
+  const query = '[out:json][timeout:12];(nwr(around:4000,' + lat + ',' + lon + ')' + filter + ';);out center tags 120;';
+  async function tryEndpoint(endpoint, index) {
+    if (index) await wait(index * 250);
+    let lastError;
     try {
-      // Retry as GET when a mirror rejects POST or returns a non-JSON gateway page.
       let response = await fetchWithTimeout(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
           "Accept": "application/json",
-          "User-Agent": "TEKFA-Research-API/1.2"
+          "User-Agent": "TEKFA-Research-API/1.4"
         },
         body: "data=" + encodeURIComponent(query)
-      }, 20000);
+      }, 9000);
       console.log("[TEKFA] Overpass POST", endpoint, "status:", response.status);
-      if (response.status === 429 || response.status === 503 || response.status === 504) {
-        lastError = new Error("Les serveurs cartographiques limitent temporairement les recherches (" + response.status + "). Réessaie dans une minute.");
-        continue;
-      }
-      let raw = response.ok ? await response.text() : "";
-      let payload = null;
       if (response.ok) {
-        try { payload = JSON.parse(raw); } catch { /* fallback GET below */ }
+        const payload = await response.json().catch(() => null);
+        if (payload && Array.isArray(payload.elements)) return payload.elements;
+        lastError = new Error("Réponse JSON cartographique invalide.");
+      } else {
+        lastError = new Error("HTTP " + response.status);
       }
-      if (!payload || !Array.isArray(payload.elements)) {
-        const getUrl = endpoint + "?data=" + encodeURIComponent(query);
-        response = await fetchWithTimeout(getUrl, {
-          headers: {
-            "Accept": "application/json",
-            "User-Agent": "TEKFA-Research-API/1.2"
-          }
-        }, 20000);
-        console.log("[TEKFA] Overpass GET", endpoint, "status:", response.status);
-        if (!response.ok) {
-          lastError = new Error("Serveur cartographique temporairement indisponible (" + response.status + ").");
-          continue;
-        }
-        raw = await response.text();
-        try { payload = JSON.parse(raw); } catch {
-          const remark = (raw.match(/<remark[^>]*>([\s\\S]*?)<\/remark>/i) || [])[1];
-          const detail = remark
-            ? remark.replace(/<[^>]*>/g, " ").trim().slice(0, 180)
-            : "Réponse cartographique non JSON.";
-          lastError = new Error(detail || "Réponse cartographique invalide.");
-          continue;
-        }
-      }
-      if (!payload || !Array.isArray(payload.elements)) {
-        lastError = new Error("Réponse cartographique JSON incomplète.");
-        continue;
-      }
-      return payload.elements;
     } catch (error) {
-      console.log("[TEKFA] Overpass request failed", endpoint, String(error && error.message || error));
       lastError = error;
     }
+    try {
+      const getUrl = endpoint + "?data=" + encodeURIComponent(query);
+      const response = await fetchWithTimeout(getUrl, {
+        headers: { "Accept": "application/json", "User-Agent": "TEKFA-Research-API/1.4" }
+      }, 9000);
+      console.log("[TEKFA] Overpass GET", endpoint, "status:", response.status);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const payload = await response.json().catch(() => null);
+      if (!payload || !Array.isArray(payload.elements)) throw new Error("Réponse JSON cartographique invalide.");
+      return payload.elements;
+    } catch (error) {
+      console.log("[TEKFA] Overpass mirror failed", endpoint, String(error && error.message || error));
+      throw new Error("Miroir cartographique indisponible (" + String(error && error.message || lastError && lastError.message || "erreur réseau") + ").");
+    }
   }
-  throw lastError || new Error("Aucun service cartographique ne répond actuellement.");
+  try {
+    // Ask mirrors in parallel: one overloaded provider must not block the whole search.
+    return await Promise.any(OVERPASS_ENDPOINTS.map((endpoint, index) => tryEndpoint(endpoint, index)));
+  } catch (error) {
+    const reasons = error && error.errors ? error.errors : [];
+    const detail = reasons.length
+      ? reasons.slice(0, 3).map(item => item && item.message).filter(Boolean).join(" | ")
+      : "Aucun fournisseur cartographique ne répond.";
+    throw new Error("Recherche cartographique momentanément indisponible. " + detail);
+  }
 }
 
 function toBusiness(element) {
@@ -342,7 +330,7 @@ export default {
       let businesses = candidates;
       let sireneStats = null;
       if (independentRequested && /france/i.test(country)) {
-        const checked = await qualifyWithSirene(candidates.slice(0, 24), city, country);
+        const checked = await qualifyWithSirene(candidates.slice(0, 12), city, country);
         businesses = checked.filter(item => item.sireneStatus === "small_active_match");
         sireneStats = {
           checked: checked.length,
