@@ -144,19 +144,21 @@ async function queryOverpass(lat, lon, sector) {
   }
 }
 
-async function searchSireneNearby(point, sector, kind) {
-  const url = new URL("https://recherche-entreprises.api.gouv.fr/near_point");
-  url.searchParams.set("lat", String(point.lat));
-  url.searchParams.set("long", String(point.lon));
-  url.searchParams.set("radius", "5");
+async function searchSireneNearby(point, sector, kind, city) {
+  // The public API's geo endpoint may return establishments without coordinates.
+  // Use the official text/department search as a resilient fallback, then retain
+  // address-level records instead of silently dropping every result for missing GPS.
+  const url = new URL("https://recherche-entreprises.api.gouv.fr/search");
+  const normalizedCity = String(city || "").toLocaleLowerCase("fr");
+  if (/paris/.test(normalizedCity)) url.searchParams.set("departement", "75");
+  else url.searchParams.set("q", [sector, city].filter(Boolean).join(" "));
   url.searchParams.set("section_activite_principale", "I");
-  url.searchParams.set("per_page", "25");
+  url.searchParams.set("per_page", "50");
   url.searchParams.set("page", "1");
-  url.searchParams.set("limite_matching_etablissements", "25");
   url.searchParams.set("minimal", "true");
   url.searchParams.set("include", "matching_etablissements,siege");
   const response = await fetchWithTimeout(url.toString(), {
-    headers: { "Accept": "application/json", "User-Agent": "TEKFA-Research-API/2.0 (public business discovery)" }
+    headers: { "Accept": "application/json", "User-Agent": "TEKFA-Research-API/2.1 (public business discovery)" }
   }, 14000);
   if (!response.ok) throw new Error("Annuaire public SIRENE indisponible (HTTP " + response.status + ").");
   const payload = await response.json();
@@ -167,52 +169,53 @@ async function searchSireneNearby(point, sector, kind) {
   const businesses = [];
 
   for (const company of results) {
-    // Respect the official opposition to commercial prospecting.
     if (!company || company.etat_administratif !== "A" || company.opposition_diffusion_commerciale === true) continue;
-    const establishments = Array.isArray(company.matching_etablissements) ? company.matching_etablissements : [];
+    const establishments = Array.isArray(company.matching_etablissements) && company.matching_etablissements.length
+      ? company.matching_etablissements
+      : (company.siege ? [company.siege] : []);
+    const count = Number(company.nombre_etablissements_ouverts || company.nombre_etablissements || 0);
+    const large = company.categorie_entreprise === "GE" || company.categorie_entreprise === "ETI" || count > 5;
+    if (independentRequested && large) continue;
+
     for (const establishment of establishments) {
-      if (!establishment || establishment.etat_administratif !== "A") continue;
+      if (!establishment || establishment.etat_administratif === "F") continue;
       const activity = String(establishment.activite_principale || company.activite_principale || "");
       if (restaurantSearch && !activity.startsWith("56")) continue;
-      const lat = Number(establishment.latitude);
-      const lon = Number(establishment.longitude);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      const name = establishment.nom_commercial || (Array.isArray(establishment.liste_enseignes) && establishment.liste_enseignes[0]) || company.nom_complet || company.nom_raison_sociale;
+      const postal = String(establishment.code_postal || "");
+      const town = String(establishment.libelle_commune || "").toLocaleLowerCase("fr");
+      if (/paris/.test(normalizedCity) && postal && !postal.startsWith("75")) continue;
+      if (/paris/.test(normalizedCity) && town && !town.includes("paris")) continue;
+      const name = establishment.nom_commercial ||
+        (Array.isArray(establishment.liste_enseignes) && establishment.liste_enseignes[0]) ||
+        company.nom_complet || company.nom_raison_sociale;
       if (!name) continue;
       const key = String(establishment.siret || company.siren || name);
       if (seen.has(key)) continue;
       seen.add(key);
-      const count = Number(company.nombre_etablissements || 0);
-      const large = company.categorie_entreprise === "GE" || company.categorie_entreprise === "ETI" || count > 5;
-      if (independentRequested && (large || !count)) continue;
+      const address = establishment.adresse || [
+        establishment.numero_voie, establishment.type_voie, establishment.libelle_voie,
+        establishment.code_postal, establishment.libelle_commune
+      ].filter(Boolean).join(" ");
       businesses.push({
-        name,
-        email: "",
-        phone: "",
-        website: "",
-        address: establishment.adresse || [establishment.code_postal, establishment.libelle_commune].filter(Boolean).join(" "),
-        latitude: lat,
-        longitude: lon,
-        category: activity,
-        brand: "",
-        operator: "",
-        branch: "",
+        name, email: "", phone: "", website: "", address,
+        latitude: Number.isFinite(Number(establishment.latitude)) ? Number(establishment.latitude) : null,
+        longitude: Number.isFinite(Number(establishment.longitude)) ? Number(establishment.longitude) : null,
+        category: activity, brand: "", operator: "", branch: "",
         source: "Annuaire officiel des entreprises (SIRENE)",
-        siren: company.siren || "",
-        siret: establishment.siret || "",
+        siren: company.siren || "", siret: establishment.siret || "",
         legalName: company.nom_complet || company.nom_raison_sociale || "",
         companyCategory: company.categorie_entreprise || "",
         establishmentCount: count,
         sireneStatus: "active_official_record",
         qualification: independentRequested
-          ? "Entreprise active, établissement géolocalisé et structure de petite taille selon SIRENE — indépendance à confirmer"
-          : "Établissement actif et géolocalisé dans les données publiques SIRENE",
+          ? "Entreprise active de petite taille selon les données disponibles — indépendance à confirmer"
+          : "Établissement actif déclaré dans les données publiques SIRENE",
         sireneUrl: company.siren ? "https://annuaire-entreprises.data.gouv.fr/entreprise/" + company.siren : "",
         contactCompleteness: 0
       });
     }
   }
-  return businesses;
+  return businesses.slice(0, 60);
 }
 
 function toBusiness(element) {
@@ -383,7 +386,7 @@ export default {
         mapSourceError = mapError && mapError.message ? mapError.message : "Service cartographique indisponible.";
         if (/france/i.test(country)) {
           console.log("[TEKFA] Overpass unavailable; switching to official SIRENE nearby search.");
-          mapFallbackBusinesses = await searchSireneNearby(point, sector, kind);
+          mapFallbackBusinesses = await searchSireneNearby(point, sector, kind, city);
         } else {
           throw mapError;
         }
