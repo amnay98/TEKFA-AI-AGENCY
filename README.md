@@ -53,3 +53,7 @@ The browser workspaces for agents other than Research call this runtime and disp
 6. In TEKFA AI AGENCY, open **Paramètres → Connexion IA réelle** and save the Worker URL.
 
 The runtime is not considered production-ready until the AI binding, rate limit, deployment and a real browser task have all been verified. No API key is stored in the public website.
+
+
+## International prospecting update
+The Research Agent country field accepts countries beyond the initial France/Belgium/Canada presets. A city or region and industry are required by the current discovery request. Results are only those returned by the configured research Worker; missing emails or phone numbers remain blank and must not be guessed. Review results before importing them into the local lead pipeline.
