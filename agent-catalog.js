@@ -41,5 +41,16 @@
   });
   departmentsOut.push({id:d.id,nameFr:d.fr,nameEn:d.en,agentIds,skillIds:deptSkills});
  });
- window.TekfaCatalog={departments:departmentsOut,agents,skills,version:"1.0.0"};
+ const core=[
+  ["Research Agent","Recherche et qualification des prospects","Research and qualify business leads","research"],
+  ["Sales Agent","Offres, devis et propositions commerciales","Offers, quotes and sales proposals","sales"],
+  ["Content Agent","Publications et calendriers éditoriaux","Social posts and editorial calendars","content"],
+  ["Video Agent","Scripts Reels, Shorts et concepts vidéo","Reels, Shorts and video concepts","video"],
+  ["Outreach Agent","Messages de prospection et relances","Outreach messages and follow-ups","crm"],
+  ["Client Manager","Briefs, livrables et suivi client","Client briefs, deliverables and follow-up","customer"],
+  ["CEO Agent","Analyse des ventes et priorités","Sales analysis and priorities","strategy"]
+ ];
+ core.forEach((x,i)=>{agents[i].nameEn=x[0];agents[i].nameFr=x[1];agents[i].roleFr=x[1];agents[i].roleEn=x[2];agents[i].departmentId=x[3];});
+ departmentsOut.forEach(d=>d.agentIds=agents.filter(a=>a.departmentId===d.id).map(a=>a.id));
+ window.TekfaCatalog={departments:departmentsOut,agents,skills,version:"1.0.1"};
 })();
