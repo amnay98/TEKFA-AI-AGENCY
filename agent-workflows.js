@@ -21,7 +21,7 @@ async function discoverBusinesses(d){
  const endpoint="https://tekfa-research-api.amnayphone.workers.dev/search";
  let response,data;
  try{
-  response=await fetch(endpoint,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({city,country,sector,kind}),signal:AbortSignal.timeout(35000)});
+  response=await fetch(endpoint,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({city,country,sector,kind}),signal:AbortSignal.timeout(60000)});
   const raw=await response.text();
   try{data=JSON.parse(raw);}catch{throw new Error("L'API TEKFA a renvoyé une réponse invalide. Réessayez dans une minute.");}
  }catch(err){
