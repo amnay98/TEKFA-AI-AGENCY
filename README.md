@@ -30,3 +30,24 @@ The catalogue is not the same as 72 autonomous AI processes. The current workspa
 5. Add audit logs, usage limits, retries and human approval gates.
 
 Never place API keys or secrets in browser code.
+
+
+## Real AI runtime (deployment required)
+
+A server-side Cloudflare Worker implementation is provided in `cloudflare-ai-worker.js`.
+It exposes:
+- `GET /health` to report whether the Workers AI binding is present.
+- `POST /agent/run` to execute a task using the `@cf/meta/llama-3.1-8b-instruct` model through a Cloudflare Workers AI binding named `AI`.
+
+The browser workspaces for agents other than Research now call this runtime and display an explicit error if it is not configured; they no longer silently present a local template as a live AI result. Configure the Worker URL in **Settings → Live AI connection**.
+
+### Cloudflare setup
+
+1. Create a separate Worker named `tekfa-ai-runtime`.
+2. Deploy the contents of `cloudflare-ai-worker.js` as its Worker script.
+3. In Worker **Settings → Bindings**, add a **Workers AI** binding with variable name `AI`.
+4. Add a Cloudflare rate-limiting rule for this Worker before making the endpoint public. CORS is not authentication and does not stop direct requests.
+5. Open the deployed Worker URL plus `/health`; confirm `aiBinding: true`.
+6. In TEKFA AI AGENCY, open **Paramètres → Connexion IA réelle** and save the Worker URL.
+
+The runtime is not considered production-ready until the AI binding, rate limit, deployment and a real browser task have all been verified. No API key is stored in the public website.
