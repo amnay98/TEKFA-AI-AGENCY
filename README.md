@@ -37,9 +37,9 @@ Never place API keys or secrets in browser code.
 A server-side Cloudflare Worker implementation is provided in `cloudflare-ai-worker.js`.
 It exposes:
 - `GET /health` to report whether the Workers AI binding is present.
-- `POST /agent/run` to execute a task using the `@cf/meta/llama-3.1-8b-instruct` model through a Cloudflare Workers AI binding named `AI`.
+- `POST /agent/run` to execute a task using the `@cf/qwen/qwen3.8-27b` model through a Cloudflare Workers AI binding named `AI`.
 
-The browser workspaces for agents other than Research now call this runtime and display an explicit error if it is not configured; they no longer silently present a local template as a live AI result. Configure the Worker URL in **Settings → Live AI connection**.
+The browser workspaces for agents other than Research call this runtime and display an explicit error if it is not configured. The browser sends a compact agent name and task text; the runtime accepts both simple strings and structured objects. The response exposes both `output` and `result` for compatibility. Configure the Worker URL in **Settings → Live AI connection**.
 
 ### Cloudflare setup
 
