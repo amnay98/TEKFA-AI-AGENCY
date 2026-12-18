@@ -1,18 +1,32 @@
 # TEKFA AI AGENCY
 
-Responsive bilingual (French/English) agency dashboard prototype for small businesses.
+Responsive French/English AI-agency dashboard for small businesses.
 
-## Included
-- Dashboard and seven usable template-based workspaces: Research, Sales, Content, Video, Outreach, Client Manager and CEO.
-- Each workspace accepts business details and produces a draft/checklist in French or English.
-- Copy generated drafts, manage leads locally, view services and demo finance.
-- Responsive layout for phone and desktop; PWA manifest and service worker.
+## Agent catalogue
+- 72 catalogued agents across 12 departments.
+- 328 named skills, assigned to agent profiles.
+- The original seven core roles remain first: Research, Sales, Content, Video, Outreach, Client Manager and CEO.
+- Each additional catalogue agent has a role, assigned skills and a local task-brief workspace.
+- Catalogue task briefs are generated locally; they are not evidence of external AI execution.
 
-## Run
-Open `index.html` in a browser, or enable GitHub Pages from Settings → Pages and deploy from `main` / `/(root)`.
+## Current working features
+- Responsive dashboard for desktop and mobile.
+- French / English interface.
+- Seven original template workspaces.
+- 65 additional catalogue workspaces that show assigned skills and prepare task briefs.
+- Research Worker connection for public business discovery (availability and result quality must be tested separately).
+- Local lead storage in the current browser.
+- Service catalogue and demonstration finance view.
+- PWA service worker.
 
 ## Important limitations
-The seven workspaces use local templates and simple browser-side logic. They are not connected to an external AI model, live web research, email, social networks, payments, signatures or a shared database. Lead records and preferences are stored only in the current browser. Outputs are drafts and must be checked. Human approval is required before any external action. Never put API keys or secrets in browser code.
+The catalogue is not the same as 72 autonomous AI processes. The current workspaces use local templates and browser-side logic. They are not yet connected to a production AI model, shared database, CRM, email, social networks, invoicing/payment provider or approval workflow. Dashboard demo figures are examples, not real revenue or client counts. Lead records are stored only in the current browser. External messages, publications, quotes and payments must remain subject to human approval.
 
-## Next stage
-A secure server-side backend and an AI provider connection are required for genuine AI-generated responses, shared data and approved integrations. API credentials must be stored as server environment variables, never in this public frontend.
+## Next implementation stages
+1. Verify GitHub Pages and Cloudflare deployment and run end-to-end tests.
+2. Connect a secure server-side AI provider using secrets stored only as server environment variables.
+3. Implement shared persistence, authentication and role-based access.
+4. Connect approved business integrations and real task execution.
+5. Add audit logs, usage limits, retries and human approval gates.
+
+Never place API keys or secrets in browser code.
