@@ -11,11 +11,12 @@
 
 const DEFAULT_ORIGIN = "https://amnay98.github.io";
 const OVERPASS_ENDPOINTS = [
-  "https://overpass.private.coffee/api/interpreter",
-  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-  "https://lz4.overpass-api.de/api/interpreter",
   "https://overpass-api.de/api/interpreter",
-  "https://overpass.nchc.org.tw/api/interpreter"
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.nchc.org.tw/api/interpreter",
+  "https://lz4.overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
 ];
 
 function corsHeaders(request, env) {
@@ -90,7 +91,8 @@ async function wait(ms) {
 
 async function queryOverpass(lat, lon, sector) {
   const filter = sectorFilter(sector);
-  const query = '[out:json][timeout:12];(nwr(around:4000,' + lat + ',' + lon + ')' + filter + ';);out center tags 120;';
+  // Keep the query deliberately small: broad 4 km requests frequently time out on public mirrors.
+  const query = '[out:json][timeout:8];(nwr(around:2500,' + lat + ',' + lon + ')' + filter + ';);out center tags 60;';
   async function tryEndpoint(endpoint, index) {
     if (index) await wait(index * 250);
     let lastError;
@@ -103,7 +105,7 @@ async function queryOverpass(lat, lon, sector) {
           "User-Agent": "TEKFA-Research-API/1.4"
         },
         body: "data=" + encodeURIComponent(query)
-      }, 9000);
+      }, 14000);
       console.log("[TEKFA] Overpass POST", endpoint, "status:", response.status);
       if (response.ok) {
         const payload = await response.json().catch(() => null);
