@@ -46,8 +46,10 @@ export default {
     } catch {
       return json({success:false,error:"Invalid JSON request."},400);
     }
-    const agent = body?.agent || {};
-    const task = body?.task || {};
+    const agentInput = body?.agent || {};
+    const taskInput = body?.task || {};
+    const agent = typeof agentInput === "string" ? {name:agentInput} : agentInput;
+    const task = typeof taskInput === "string" ? {goal:taskInput} : taskInput;
     const language = body?.language === "en" ? "en" : "fr";
     if (typeof agent.name !== "string" || typeof task.goal !== "string" || !task.goal.trim()) {
       return json({success:false,error:"Agent name and task goal are required."},400);
@@ -71,7 +73,7 @@ export default {
         : "Provide: 1) deliverable, 2) steps completed in this response, 3) information needing confirmation, 4) recommended next action."
     };
     try {
-      const result = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+      const result = await env.AI.run("@cf/qwen/qwen3.8-27b", {
         messages: [
           {role:"system",content:system},
           {role:"user",content:JSON.stringify(user)}
@@ -81,7 +83,7 @@ export default {
       });
       const output = result?.response || result?.output_text || "";
       if (!output.trim()) return json({success:false,error:"The AI model returned an empty result."},502);
-      return json({success:true,agent:agent.name,output,model:"@cf/meta/llama-3.1-8b-instruct",generatedAt:new Date().toISOString()});
+      return json({success:true,agent:agent.name,output,result:output,model:"@cf/qwen/qwen3.8-27b",generatedAt:new Date().toISOString()});
     } catch (error) {
       return json({success:false,error:"AI execution failed: "+String(error?.message || error).slice(0,240)},502);
     }
