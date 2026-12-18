@@ -389,26 +389,28 @@ export default {
         }
       }
       const seen = new Set();
-      const candidates = mapFallbackBusinesses || elements
-        .filter(item => item.tags && item.tags.name)
-        .map(toBusiness)
-        .filter(item => {
-          const key = (item.name + "|" + item.address).toLocaleLowerCase();
-          if (seen.has(key)) return false;
-          seen.add(key);
-          // Explicit OSM brand/operator/branch tags are excluded from an independent-business search.
-          if (independentRequested && (item.brand || item.operator || item.branch)) return false;
-          return true;
-        })
-        .map(item => ({
-          ...item,
-          qualification: independentRequested
-            ? "Candidat local — vérification SIRENE en cours"
-            : "Fiche OpenStreetMap — entreprise et coordonnées à vérifier",
-          contactCompleteness: [item.phone, item.email, item.website].filter(Boolean).length
-        }))
-        .sort((a, b) => b.contactCompleteness - a.contactCompleteness)
-        .slice(0, 60);
+      const candidates = mapFallbackBusinesses
+        ? mapFallbackBusinesses.slice(0, 60)
+        : elements
+            .filter(item => item.tags && item.tags.name)
+            .map(toBusiness)
+            .filter(item => {
+              const key = (item.name + "|" + item.address).toLocaleLowerCase();
+              if (seen.has(key)) return false;
+              seen.add(key);
+              // Explicit OSM brand/operator/branch tags are excluded from an independent-business search.
+              if (independentRequested && (item.brand || item.operator || item.branch)) return false;
+              return true;
+            })
+            .map(item => ({
+              ...item,
+              qualification: independentRequested
+                ? "Candidat local — vérification SIRENE en cours"
+                : "Fiche OpenStreetMap — entreprise et coordonnées à vérifier",
+              contactCompleteness: [item.phone, item.email, item.website].filter(Boolean).length
+            }))
+            .sort((a, b) => b.contactCompleteness - a.contactCompleteness)
+            .slice(0, 60);
 
       // For an independent-business search in France, return only records with
       // a strong SIRENE name match, active legal status and a small establishment count.
