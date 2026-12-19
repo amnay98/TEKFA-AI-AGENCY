@@ -426,11 +426,16 @@ export default {
         note: "Les résultats proviennent des établissements actifs géolocalisés ; l'indépendance reste à confirmer."
       } : null;
       if (!mapFallbackBusinesses && independentRequested && /france/i.test(country)) {
+        // SIRENE is a qualification source, not a hard gate for returning real OSM listings.
+        // Previously, every OSM candidate without an exact SIRENE name match disappeared,
+        // which often produced a misleading zero-result search for restaurants and shops.
         const checked = await qualifyWithSirene(candidates.slice(0, 12), city, country);
-        businesses = checked.filter(item => item.sireneStatus === "small_active_match");
+        const rejectedStatuses = new Set(["closed", "not_small_or_incomplete"]);
+        businesses = checked.filter(item => !rejectedStatuses.has(item.sireneStatus));
         sireneStats = {
           checked: checked.length,
-          qualified: businesses.length,
+          qualified: checked.filter(item => item.sireneStatus === "small_active_match").length,
+          unverified: businesses.filter(item => item.sireneStatus !== "small_active_match").length,
           notConfirmed: checked.filter(item => item.sireneStatus === "not_confirmed").length,
           unavailable: checked.filter(item => item.sireneStatus === "unavailable").length,
           excluded: checked.length - businesses.length,
