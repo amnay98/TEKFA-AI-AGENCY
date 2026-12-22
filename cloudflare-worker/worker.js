@@ -384,12 +384,18 @@ export default {
         elements = await queryOverpass(point.lat, point.lon, sector);
       } catch (mapError) {
         mapSourceError = mapError && mapError.message ? mapError.message : "Service cartographique indisponible.";
-        if (/france/i.test(country)) {
-          console.log("[TEKFA] Overpass unavailable; switching to official SIRENE nearby search.");
-          mapFallbackBusinesses = await searchSireneNearby(point, sector, kind, city);
-        } else {
-          throw mapError;
-        }
+       if (/france/i.test(country)) {
+  console.log("[TEKFA] Overpass unavailable; switching to official SIRENE nearby search.");
+  try {
+    mapFallbackBusinesses = await searchSireneNearby(point, sector, kind, city);
+  } catch (sireneError) {
+    console.log("[TEKFA] SIRENE fallback unavailable:", String(sireneError && sireneError.message || sireneError));
+    mapFallbackBusinesses = [];
+  }
+} else {
+  console.log("[TEKFA] No fallback source available:", mapSourceError);
+  mapFallbackBusinesses = [];
+}
       }
       const seen = new Set();
       const candidates = mapFallbackBusinesses
