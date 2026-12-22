@@ -397,6 +397,20 @@ export default {
   mapFallbackBusinesses = [];
 }
       }
+if (
+  !mapFallbackBusinesses &&
+  !elements.some(item => item.tags && item.tags.name) &&
+  /france/i.test(country)
+) {
+  console.log("[TEKFA] Overpass returned no named businesses; switching to SIRENE.");
+
+  try {
+    mapFallbackBusinesses = await searchSireneNearby(point, sector, kind, city);
+  } catch (sireneError) {
+    console.log("[TEKFA] SIRENE fallback unavailable:", String(sireneError && sireneError.message || sireneError));
+    mapFallbackBusinesses = [];
+  }
+}
       const seen = new Set();
       const candidates = mapFallbackBusinesses
         ? mapFallbackBusinesses.slice(0, 60)
