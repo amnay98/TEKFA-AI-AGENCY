@@ -275,7 +275,7 @@ async function verifySirene(item, city, country) {
       }
     }, 15000);
     if (!response.ok) {
-      return { ...item, sireneStatus: "unavailable", qualification: "Contrôle SIRENE indisponible — non qualifié" };
+      return { ...item, sireneStatus: "unavailable", qualification: "À vérifier — SIRENE temporairement indisponible" };
     }
 
     const payload = await response.json();
