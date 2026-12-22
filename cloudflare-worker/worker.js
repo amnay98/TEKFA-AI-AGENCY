@@ -273,7 +273,7 @@ async function verifySirene(item, city, country) {
         "Accept": "application/json",
         "User-Agent": "TEKFA-Research-API/1.3 (business qualification)"
       }
-    }, 7000);
+    }, 15000);
     if (!response.ok) {
       return { ...item, sireneStatus: "unavailable", qualification: "Contrôle SIRENE indisponible — non qualifié" };
     }
