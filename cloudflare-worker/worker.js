@@ -325,7 +325,7 @@ async function verifySirene(item, city, country) {
       sireneUrl: "https://annuaire-entreprises.data.gouv.fr/entreprise/" + siren
     };
   } catch (error) {
-    return { ...item, sireneStatus: "unavailable", qualification: "Contrôle SIRENE indisponible — non qualifié" };
+    return { ...item, sireneStatus: "unavailable", qualification: "À vérifier — SIRENE temporairement indisponible" };
   }
 }
 
@@ -437,7 +437,14 @@ export default {
         // which often produced a misleading zero-result search for restaurants and shops.
         const checked = await qualifyWithSirene(candidates.slice(0, 12), city, country);
         const rejectedStatuses = new Set(["closed", "not_small_or_incomplete"]);
-        businesses = checked.filter(item => !rejectedStatuses.has(item.sireneStatus));
+        businesses = [
+  ...checked.filter(item => !rejectedStatuses.has(item.sireneStatus)),
+  ...candidates.slice(12).map(item => ({
+    ...item,
+    sireneStatus: "not_checked",
+    qualification: "À vérifier — contrôle SIRENE non effectué"
+  }))
+];
         sireneStats = {
           checked: checked.length,
           qualified: checked.filter(item => item.sireneStatus === "small_active_match").length,
