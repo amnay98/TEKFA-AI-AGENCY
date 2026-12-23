@@ -465,7 +465,7 @@ if (
           unverified: businesses.filter(item => item.sireneStatus !== "small_active_match").length,
           notConfirmed: checked.filter(item => item.sireneStatus === "not_confirmed").length,
           unavailable: checked.filter(item => item.sireneStatus === "unavailable").length,
-          excluded: checked.length - businesses.length,
+          excluded: checked.filter(item => rejectedStatuses.has(item.sireneStatus)).length,
           remainingNotChecked: Math.max(0, candidates.length - checked.length)
         };
       }
